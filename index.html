@@ -65,6 +65,18 @@ h1{font-size:clamp(30px,5vw,44px)}
 <div class="row"><button id="again" type="button">Andere vertaling</button><button id="copy" type="button">Kopieer</button><span id="trs" role="status"></span></div>
 </div></section>
 <style>
+#uh{text-align:center}#uh p{margin:10px auto 0}
+#uhn{display:block;font:400 clamp(72px,16vw,140px)/1 Chango,Rubik,sans-serif;color:var(--red);margin:18px 0;font-variant-numeric:tabular-nums}
+#uhb{font:400 clamp(24px,5vw,34px)/1 Chango,Rubik,sans-serif;min-height:84px;padding:0 40px;background:var(--red);border-color:var(--red);color:var(--card);touch-action:manipulation}
+#uhb:active{transform:scale(.96)}
+#uh .row{justify-content:center}
+</style>
+<section class="band" id="uh"><div class="in"><h2>Uhhh-teller</h2><p>Als Jort lam is, eindigt elke zin op “uhhh”. Hoor je er een? Tik.</p>
+<div role="status"><strong id="uhn">0</strong></div>
+<button id="uhb" type="button">Uhhh!</button><p id="uht"></p>
+<div class="row"><button id="uhm" type="button">Eentje terug</button><button id="uhr" type="button">Opnieuw beginnen</button></div>
+</div></section>
+<style>
 #ctl{background:var(--card)}
 fieldset{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 legend{font-weight:600;padding:0 0 12px}
@@ -140,4 +152,17 @@ const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({src:$('src').value,n}));
 const boot=d=>{if(typeof d?.src==='string'){$('src').value=d.src;n=d.n|0}tr()};
 tr();hot?.ready?hot.ready(boot):boot(hot?.data);
+}{
+// Uhhh-teller: telt per apparaat, bewaard in localStorage
+const $=i=>document.getElementById(i),K='jort-uhhh';
+const T=[[0,'Nog geen uhhh gehoord. Verdacht stil.'],[1,'Eén uhhh kan toeval zijn.'],[3,'Dit is geen denkpauze meer.'],[8,'Elke zin heeft nu een staartje.'],[15,'Hij is lam. De uhhh’s liegen niet.'],[30,'Er zit meer uhhh in dan zin.']];
+let c=0;
+const load=()=>{try{const v=+localStorage.getItem(K);if(Number.isSafeInteger(v)&&v>=0)c=v}catch{}};
+const draw=()=>{$('uhn').textContent=c;$('uht').textContent=T.findLast(x=>c>=x[0])[1];$('uhm').disabled=$('uhr').disabled=!c};
+const set=f=>{load();c=f(c);try{localStorage.setItem(K,c)}catch{}draw()};
+$('uhb').onclick=()=>set(v=>v+1);
+$('uhm').onclick=()=>set(v=>Math.max(0,v-1));
+$('uhr').onclick=()=>set(()=>0);
+addEventListener('storage',e=>{if(e.key===K||e.key===null){c=0;load();draw()}});
+load();draw();
 }</script></body></html>

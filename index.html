@@ -69,6 +69,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(6
 legend{font-weight:600;padding:0 0 12px}
 fieldset label{position:relative;display:grid;place-items:center;min-height:56px;padding:8px 3px;font-size:15px;text-align:center;border:2px solid var(--ink);border-radius:12px;cursor:pointer;line-height:1.2}
 fieldset input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+label:has(:disabled){opacity:.45;cursor:not-allowed}label:has(:disabled) input{cursor:not-allowed}
 label:has(:checked){background:var(--ink);color:var(--card);font-weight:600}
 label:has(:focus-visible),button:focus-visible{outline:3px solid var(--red);outline-offset:3px}
 .row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:18px}
@@ -109,34 +110,37 @@ footer{background:light-dark(#2b1704,#180c02);color:#fff1cf;font-size:15px}
 // Doorgeef-lam: de stand reist mee in de link (#d=dag&u=uhhh's&s=status&b=blok), er is geen server.
 // Om RESET uur (Nederlandse tijd) begint een nieuwe Jort-dag: status, uhhh's en oude links vervallen.
 // De klok bepaalt de status: [vanaf uur, status]. Een zelfgekozen status geldt tot het volgende blok.
-const RESET=9,ROOSTER=[[9,0],[19,1],[20,2],[22,3],[23,4],[0,5]];
+// Op zaterdag en zondag (van 0 tot 24 uur) is hij altijd minstens MINWEEKEND, ook als je zelf een status kiest.
+const RESET=9,WEEK=[[9,0],[19,1],[20,2],[22,3],[23,4],[0,5]],WEEKEND=[[9,3],[20,4],[0,5]],MINWEEKEND=3;
 window.jort=(()=>{
 const K='jort-dag',subs=[];
 let dag='',uur=0,data={},post='',blok=-1;
 const klok=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
  uur=+p.hour;return new Date(Date.UTC(+p.year,p.month-1,p.day-(uur<RESET?1:0))).toISOString().slice(0,10)};
 const int=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max;
+const plus=(d,n)=>new Date(+new Date(d)+n*864e5).toISOString().slice(0,10);
+const isWeekend=d=>[0,6].includes(new Date(d).getUTCDay()),rooster=d=>isWeekend(d)?WEEKEND:WEEK,min=()=>isWeekend(uur<RESET?plus(dag,1):dag)?MINWEEKEND:0;
 const na=u=>(u-RESET+24)%24;
-const gekozen=()=>int(data.status,5)&&data.blok===blok,uhhh=()=>int(data.uhhh,9999)?data.uhhh:0;
+const gekozen=()=>int(data.status,5)&&data.status>=min()&&data.blok===blok,uhhh=()=>int(data.uhhh,9999)?data.uhhh:0;
 const laad=()=>{try{const v=JSON.parse(localStorage.getItem(K));if(v?.dag===dag)data=v}catch{}};
 const meld=()=>subs.forEach(f=>f());
 function tik(){const d=klok();if(d!==dag){if(dag)post='';dag=d;data={};laad()}
- const b=ROOSTER.findLastIndex(x=>na(uur)>=na(x[0]));if(b!==blok){if(blok>=0)post='';blok=b}meld()}
+ const b=rooster(dag).findLastIndex(x=>na(uur)>=na(x[0]));if(b!==blok){if(blok>=0)post='';blok=b}meld()}
 function zet(v){tik();laad();data={...data,...v(),dag};try{localStorage.setItem(K,JSON.stringify(data))}catch{}meld()}
 // Link openen: status uit de link wint, van de uhhh's telt de hoogste stand
 function ontvang(){const q=new URLSearchParams(location.hash.slice(1));if(!q.has('d'))return;
  history.replaceState(null,'',location.pathname+location.search);tik();
  if(q.get('d')!==dag){post='oud';return meld()}
- const get=k=>/^\d{1,4}$/.test(q.get(k)??'')?+q.get(k):-1,l=get('s'),u=get('u');const vers=int(l,5)&&get('b')===blok;if(vers)post='nieuw';
+ const get=k=>/^\d{1,4}$/.test(q.get(k)??'')?+q.get(k):-1,l=get('s'),u=get('u');const vers=int(l,5)&&l>=min()&&get('b')===blok;if(vers)post='nieuw';
  zet(()=>({...(vers&&{status:l,blok}),uhhh:Math.max(uhhh(),u)}))}
 tik();ontvang();setInterval(tik,15000);
 addEventListener('hashchange',ontvang);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tik()});
 addEventListener('storage',()=>{data={};laad();meld()});
 return{get dag(){return dag},get lijn(){return int(data.lijn,100)?data.lijn:null},zetLijn:v=>zet(()=>({lijn:v})),volg:f=>{subs.push(f);f()},get post(){return post},get gekozen(){return gekozen()},
- get status(){return gekozen()?data.status:ROOSTER[blok][1]},get straks(){return ROOSTER[(blok+1)%ROOSTER.length]},get uhhh(){return uhhh()},
+ get status(){return gekozen()?data.status:rooster(dag)[blok][1]},get min(){return min()},get straks(){return rooster(dag)[blok+1]??rooster(plus(dag,1))[0]},get uhhh(){return uhhh()},
  get link(){const q=new URLSearchParams({d:dag,u:uhhh()});if(gekozen()){q.set('s',data.status);q.set('b',blok)}return location.origin+location.pathname+'#'+q},
- zetStatus:l=>{post='';zet(()=>({status:l,blok}))},
+ zetStatus:l=>{post='';zet(()=>({status:Math.max(l,min()),blok}))},
  telUhhh:d=>zet(()=>({uhhh:Math.min(9999,Math.max(0,uhhh()+d))})),
  wisUhhh:()=>zet(()=>({uhhh:0}))}})();
 </script>
@@ -151,7 +155,7 @@ function stat(){$('back').hidden=!preview;
  $('stat').textContent=preview?'Dit is de uitslag van de vertaler, niet de echte stand.':
  jort.post==='nieuw'?'Je hebt Jort doorgekregen. Klopt de stand niet? Pas hem aan en app hem door.':
  jort.post==='oud'?'Die link was van een eerdere dag. Jort begint vandaag met een schone lei.':
- (jort.gekozen?'Alleen jij ziet dit nog. App hem door, dan weet de groep het ook. ':'Dit is de stand van de klok. ')+`Vanaf ${jort.straks[0]}.00 uur: ${L[jort.straks[1]][0].toLowerCase()}.`}
+ (jort.gekozen?'Alleen jij ziet dit nog. App hem door, dan weet de groep het ook. ':jort.min?'Het is weekend, dus Jort is minstens lam. ':'Dit is de stand van de klok. ')+`Vanaf ${jort.straks[0]}.00 uur: ${L[jort.straks[1]][0].toLowerCase()}.`}
 window.jortMeter=l=>{preview=l!==null;show(preview?l:live);stat()};
 window.jortStanden=L;window.jortKies=l=>{preview=false;jort.zetStatus(l)};
 $('opts').addEventListener('change',e=>jortKies(+e.target.value));
@@ -159,7 +163,7 @@ $('back').onclick=()=>{preview=false;show(live);stat()};
 $('deel').onclick=async()=>{const url=jort.link,text=`Is Jort lam? ${L[live][1]}. Stand: ${L[live][0].toLowerCase()}, ${jort.uhhh}× uhhh. Klopt het niet? Pas aan en app door:`;
  if(navigator.share)try{return await navigator.share({text,url})}catch(e){if(e.name==='AbortError')return}
  try{await navigator.clipboard.writeText(text+' '+url);$('stat').textContent='Gekopieerd. Plak hem in de groepsapp.'}catch{prompt('Kopieer deze link:',url)}};
-jort.volg(()=>{live=jort.status;if(!preview)show(live);stat()});
+jort.volg(()=>{L.forEach((_,i)=>$('lvl'+i).disabled=i<jort.min);live=jort.status;if(!preview)show(live);stat()});
 }{
 const $=i=>document.getElementById(i);
 const A=['Luister,','Even serieus:','Niet doorvertellen, maar','Ik zeg dit maar één keer:','Broer,','Met alle respect,','Ik ben helemaal niet lam, maar','Kleine update:','Belangrijke mededeling:','Geen paniek, maar'];
@@ -219,7 +223,7 @@ c.onpointerdown=e=>{const p=punt(e);if(bezig||!e.isPrimary)return;$('lijnzet').h
  bezig=true;pad=[p];c.setPointerCapture(e.pointerId);teken();zeg('','Rustig aan. Niet loslaten.')};
 c.onpointermove=e=>{if(!bezig||!e.isPrimary)return;const v=e.getCoalescedEvents?.()??[];for(const q of v.length?v:[e])pad.push(punt(q));teken();if(pad.at(-1)[0]>=w-RAND)klaar()};
 c.onpointerup=c.onpointercancel=e=>{if(!bezig||!e.isPrimary)return;bezig=false;zeg('','Losgelaten voor de finish. Dat zegt eigenlijk al genoeg. Nog een keer.')};
-$('lijnzet').onclick=()=>{jortKies(uitslag);$('lijnzet').hidden=true;zeg('Genoteerd',`Jort staat nu op ${jortStanden[uitslag][0].toLowerCase()}.`)};
+$('lijnzet').onclick=()=>{jortKies(uitslag);$('lijnzet').hidden=true;zeg('Genoteerd',`Jort staat nu op ${jortStanden[jort.status][0].toLowerCase()}.${jort.status>uitslag?' Lager gaat niet in het weekend.':''}`)};
 new ResizeObserver(()=>{if(c.clientWidth!==w){pad=[];bezig=false}teken()}).observe(c);
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',teken);
 }{

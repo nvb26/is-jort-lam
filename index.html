@@ -82,6 +82,20 @@ button[hidden]{display:none}button:disabled{opacity:.5}
 </div></section>
 </div>
 <style>
+#lijnveld{display:block;width:100%;height:240px;margin-top:20px;border-radius:12px;background:var(--card);touch-action:none;cursor:crosshair}
+#lijnuit{margin-top:16px;min-height:3.1em}#lijnuit strong{display:block;font:400 26px/1.15 Chango,Rubik,sans-serif;color:var(--red)}
+#dip{background:light-dark(#c4211b,#6e1712);color:#fff8e4}
+#dipimg{display:block;width:min(100%,420px);height:auto;margin-top:22px;border-radius:8px}#dipimg[hidden]{display:none}
+#dip button:focus-visible{outline-color:#ffc629}
+</style>
+<section class="band" id="lijn"><div class="in"><h2>Loop de lijn</h2><p style="margin-top:10px">Geef Jort de telefoon. Zet je vinger op de rode stip en volg de streep in één keer tot de finish.</p>
+<canvas id="lijnveld" role="img" aria-label="Speelveld met een rechte streep om met je vinger te volgen"></canvas>
+<p id="lijnuit" role="status">Nog niet gelopen.</p>
+<div class="row"><button id="lijnzet" type="button" hidden>Zet dit als stand</button></div></div></section>
+<section class="band" id="dip"><div class="in"><h2>Lam-diploma</h2><p style="margin-top:10px">Een officieel bewijs van vanavond, met de stand, de uhhh’s en de wiebelscore. Leuk voor in de groepsapp, morgenochtend.</p>
+<div class="row"><button id="dipmaak" type="button">Reik diploma uit</button><button id="dipdeel" type="button" hidden>App het diploma</button><span id="dipstat" role="status"></span></div>
+<img id="dipimg" alt="" hidden></div></section>
+<style>
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 56px;margin-top:26px}
 .two h3{font-size:22px;margin:0 0 8px}dl{margin:0}dl div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:2px solid var(--ink)}dd{margin:0;font-weight:600;text-align:right}
 footer{background:light-dark(#2b1704,#180c02);color:#fff1cf;font-size:15px}
@@ -119,7 +133,7 @@ tik();ontvang();setInterval(tik,15000);
 addEventListener('hashchange',ontvang);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tik()});
 addEventListener('storage',()=>{data={};laad();meld()});
-return{volg:f=>{subs.push(f);f()},get post(){return post},get gekozen(){return gekozen()},
+return{get dag(){return dag},get lijn(){return int(data.lijn,100)?data.lijn:null},zetLijn:v=>zet(()=>({lijn:v})),volg:f=>{subs.push(f);f()},get post(){return post},get gekozen(){return gekozen()},
  get status(){return gekozen()?data.status:ROOSTER[blok][1]},get straks(){return ROOSTER[(blok+1)%ROOSTER.length]},get uhhh(){return uhhh()},
  get link(){const q=new URLSearchParams({d:dag,u:uhhh()});if(gekozen()){q.set('s',data.status);q.set('b',blok)}return location.origin+location.pathname+'#'+q},
  zetStatus:l=>{post='';zet(()=>({status:l,blok}))},
@@ -139,7 +153,8 @@ function stat(){$('back').hidden=!preview;
  jort.post==='oud'?'Die link was van een eerdere dag. Jort begint vandaag met een schone lei.':
  (jort.gekozen?'Alleen jij ziet dit nog. App hem door, dan weet de groep het ook. ':'Dit is de stand van de klok. ')+`Vanaf ${jort.straks[0]}.00 uur: ${L[jort.straks[1]][0].toLowerCase()}.`}
 window.jortMeter=l=>{preview=l!==null;show(preview?l:live);stat()};
-$('opts').addEventListener('change',e=>{preview=false;jort.zetStatus(+e.target.value)});
+window.jortStanden=L;window.jortKies=l=>{preview=false;jort.zetStatus(l)};
+$('opts').addEventListener('change',e=>jortKies(+e.target.value));
 $('back').onclick=()=>{preview=false;show(live);stat()};
 $('deel').onclick=async()=>{const url=jort.link,text=`Is Jort lam? ${L[live][1]}. Stand: ${L[live][0].toLowerCase()}, ${jort.uhhh}× uhhh. Klopt het niet? Pas aan en app door:`;
  if(navigator.share)try{return await navigator.share({text,url})}catch(e){if(e.name==='AbortError')return}
@@ -181,4 +196,55 @@ $('uhb').onclick=()=>jort.telUhhh(1);
 $('uhm').onclick=()=>jort.telUhhh(-1);
 $('uhr').onclick=()=>jort.wisUhhh();
 jort.volg(draw);
+}{
+// Loop de lijn: gemiddelde afwijking van de streep in pixels, omgerekend naar een wiebelscore van 0 tot 100
+const $=i=>document.getElementById(i),c=$('lijnveld'),x=c.getContext('2d'),RAND=34;
+const GRENS=[15,28,42,60,80],T=['Kaarsrecht. Verdacht. Autorijden mag je hier niet uit afleiden.','Een klein slingertje. Dat was de wind, zegt hij.','De streep was er. Jort was in de buurt.','Hij liep de lijn. En die ernaast.','Dit is geen lijn meer, dit is een wandelroute.','Zelfs het lam loopt rechter.'];
+let w=0,h=0,pad=[],bezig=false,uitslag=0;
+const css=k=>{c.style.color=`var(${k})`;return getComputedStyle(c).color};
+function teken(){const d=devicePixelRatio||1;w=c.clientWidth;h=c.clientHeight;c.width=w*d;c.height=h*d;x.scale(d,d);x.lineCap=x.lineJoin='round';
+ const ink=css('--ink'),red=css('--red');
+ x.strokeStyle=ink;x.lineWidth=4;x.setLineDash([12,10]);x.beginPath();x.moveTo(RAND,h/2);x.lineTo(w-RAND,h/2);x.stroke();x.setLineDash([]);
+ x.fillStyle=red;x.beginPath();x.arc(RAND,h/2,14,0,7);x.fill();
+ x.fillStyle=ink;for(let i=0;i<8;i++)for(let j=0;j<2;j++)if((i+j)%2)x.fillRect(w-RAND+j*8,h/2-32+i*8,8,8);
+ if(pad.length){x.strokeStyle=red;x.lineWidth=6;x.beginPath();pad.forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));x.stroke()}}
+const punt=e=>{const b=c.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
+const zeg=(kop,t)=>{$('lijnuit').textContent=t;if(kop){const k=document.createElement('strong');k.textContent=kop;$('lijnuit').prepend(k)}};
+function klaar(){bezig=false;let som=0,len=0;for(let i=1;i<pad.length;i++){const[a,b]=pad[i-1],[p,q]=pad[i],l=Math.hypot(p-a,q-b);som+=l*Math.abs((b+q)/2-h/2);len+=l}
+ const score=Math.min(100,Math.round(som/len*4));uitslag=GRENS.filter(g=>score>=g).length;
+ window.jortKrabbel=pad.map(([a,b])=>[a/w,(b-h/2)/w]);jort.zetLijn(score);
+ zeg(`Wiebelscore ${score}: ${jortStanden[uitslag][0].toLowerCase()}`,T[uitslag]);$('lijnzet').hidden=false}
+c.onpointerdown=e=>{const p=punt(e);if(bezig||!e.isPrimary)return;$('lijnzet').hidden=true;
+ if(Math.hypot(p[0]-RAND,p[1]-h/2)>44){pad=[];teken();return zeg('','Begin op de rode stip. Die is links.')}
+ bezig=true;pad=[p];c.setPointerCapture(e.pointerId);teken();zeg('','Rustig aan. Niet loslaten.')};
+c.onpointermove=e=>{if(!bezig||!e.isPrimary)return;const v=e.getCoalescedEvents?.()??[];for(const q of v.length?v:[e])pad.push(punt(q));teken();if(pad.at(-1)[0]>=w-RAND)klaar()};
+c.onpointerup=c.onpointercancel=e=>{if(!bezig||!e.isPrimary)return;bezig=false;zeg('','Losgelaten voor de finish. Dat zegt eigenlijk al genoeg. Nog een keer.')};
+$('lijnzet').onclick=()=>{jortKies(uitslag);$('lijnzet').hidden=true;zeg('Genoteerd',`Jort staat nu op ${jortStanden[uitslag][0].toLowerCase()}.`)};
+new ResizeObserver(()=>{if(c.clientWidth!==w){pad=[];bezig=false}teken()}).observe(c);
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',teken);
+}{
+// Lam-diploma: getekend op een canvas, gedeeld als plaatje
+const $=i=>document.getElementById(i),W=1080,H=1350;
+let bestand=null,url='',sleutel='';
+const nu=()=>[jort.dag,jort.status,jort.uhhh,jort.lijn].join();
+const foto=l=>new Promise((ok,nee)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=nee;i.src=`foto/${l}.jpg`});
+async function maak(){const l=jort.status,[naam,,zin]=jortStanden[l],k=document.createElement('canvas'),x=k.getContext('2d');sleutel=nu();
+ const[f]=await Promise.all([foto(l),...['400 90px Chango','400 34px Rubik','600 34px Rubik'].map(q=>document.fonts.load(q).catch(()=>{}))]);
+ k.width=W;k.height=H;const rood='#c4211b',ink='#2b1704',kop=n=>`400 ${n}px Chango,Rubik,sans-serif`,tekst=(t,y,font,kl=ink)=>{x.font=font;x.fillStyle=kl;x.fillText(t,W/2,y,W-160)};
+ x.fillStyle='#fff8e4';x.fillRect(0,0,W,H);x.strokeStyle=rood;x.lineWidth=14;x.strokeRect(32,32,W-64,H-64);x.strokeStyle='#ffc629';x.lineWidth=5;x.strokeRect(54,54,W-108,H-108);
+ x.textAlign='center';tekst('Lam-diploma',178,kop(98),rood);tekst('Hierbij verklaren wij dat',240,'400 34px Rubik,sans-serif');tekst('Jort',340,kop(96));
+ const fh=430,fw=Math.round(fh*f.width/f.height),fx=(W-fw)/2,fy=380;x.fillStyle='#fff';x.shadowColor='rgba(43,23,4,.35)';x.shadowBlur=24;x.fillRect(fx-14,fy-14,fw+28,fh+28);x.shadowBlur=0;x.shadowColor='transparent';x.drawImage(f,fx,fy,fw,fh);
+ tekst(l?'met goed gevolg de graad heeft behaald van':'jammerlijk is blijven steken op',884,'400 34px Rubik,sans-serif');tekst(naam,974,kop(80),rood);tekst(zin,1030,'400 30px Rubik,sans-serif');
+ tekst([`${jort.uhhh}× uhhh`,jort.lijn===null?'lijn niet gelopen':`wiebelscore ${jort.lijn}`].join('  •  '),1092,'600 36px Rubik,sans-serif');
+ const krabbel=window.jortKrabbel??Array.from({length:60},(_,i)=>[i/60,Math.sin(i/2.3)*.07*Math.cos(i/9)]);
+ x.save();x.beginPath();x.rect(90,1120,360,120);x.clip();x.strokeStyle='#1d3f8f';x.lineWidth=5;x.lineJoin=x.lineCap='round';x.beginPath();krabbel.forEach(([a,b],i)=>x[i?'lineTo':'moveTo'](110+a*320,1185+b*320));x.stroke();x.restore();
+ x.fillStyle=ink;x.fillRect(110,1236,320,3);x.font='400 26px Rubik,sans-serif';x.fillText('Handtekening Jort',270,1272);
+ x.fillText(new Intl.DateTimeFormat('nl-NL',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date(jort.dag)),640,1272,360);
+ x.save();x.translate(850,1165);x.rotate(-.16);x.strokeStyle=x.fillStyle=rood;x.globalAlpha=.85;x.lineWidth=7;x.strokeRect(-150,-46,300,92);x.font=kop(l?34:46);x.fillText(l?'Goedgekeurd':'Gezakt',0,14,270);x.restore();
+ const blob=await new Promise(ok=>k.toBlob(ok,'image/jpeg',.9));bestand=new File([blob],'lam-diploma-jort.jpg',{type:'image/jpeg'});
+ URL.revokeObjectURL(url);url=URL.createObjectURL(blob);$('dipimg').src=url;$('dipimg').alt=`Lam-diploma voor Jort: ${naam.toLowerCase()}, ${jort.uhhh}× uhhh`;$('dipimg').hidden=$('dipdeel').hidden=false}
+$('dipmaak').onclick=async()=>{const b=$('dipmaak');b.disabled=true;$('dipstat').textContent='';try{await maak()}catch{$('dipstat').textContent='Het diploma is niet gelukt. Check je internet en probeer het nog eens.'}b.disabled=false};
+$('dipdeel').onclick=async()=>{if(navigator.canShare?.({files:[bestand]}))try{return await navigator.share({files:[bestand]})}catch(e){if(e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=url;a.download=bestand.name;a.click();$('dipstat').textContent='Opgeslagen als plaatje.'};
+jort.volg(()=>{if(sleutel&&sleutel!==nu()){sleutel='';$('dipimg').hidden=$('dipdeel').hidden=true;$('dipstat').textContent='De stand is veranderd. Reik een nieuw diploma uit.'}});
 }</script></body></html>
